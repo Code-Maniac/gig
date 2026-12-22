@@ -1,0 +1,16 @@
+#!/bin/bash
+
+SCRIPTDIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+
+if [[ ${EUID} -eq 0 ]]; then
+    echo "gig: not installing as root, run ${SCRIPTDIR}/install as your own user"
+    exit 0
+fi
+
+if ! command -v cargo >/dev/null 2>&1; then
+    echo "gig: cargo is needed to install gig, see https://rustup.rs" >&2
+    exit 1
+fi
+
+git -C "${SCRIPTDIR}" submodule update --init || exit 1
+cargo install --locked --path "${SCRIPTDIR}"

@@ -82,6 +82,36 @@ impl Sandbox {
     fn run(&self, args: &[&str]) -> Output {
         self.run_in(&self.repo(), args)
     }
+
+    fn complete(&self, words: &[&str]) -> Vec<String> {
+        let mut args = vec!["--", "gig"];
+        args.extend(words);
+        let output = Command::new(env!("CARGO_BIN_EXE_gig"))
+            .args(&args)
+            .current_dir(self.repo())
+            .env("HOME", self.path("home"))
+            .env("GIG_CONFIG", self.path("config/config.toml"))
+            .env_remove("XDG_CONFIG_HOME")
+            .env("COMPLETE", "bash")
+            .env("_CLAP_COMPLETE_INDEX", words.len().to_string())
+            .env("_CLAP_IFS", "\n")
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .map(str::to_string)
+            .collect()
+    }
+
+    fn completion_script(&self, shell: &str) -> String {
+        let output = Command::new(env!("CARGO_BIN_EXE_gig"))
+            .env("COMPLETE", shell)
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        String::from_utf8_lossy(&output.stdout).to_string()
+    }
 }
 
 impl Drop for Sandbox {
@@ -374,4 +404,77 @@ fn help_documents_configuration() {
     for text in ["template_dirs", "builtin", "default", "### gig: Python ###"] {
         assert!(out.stdout.contains(text), "help is missing {text}");
     }
+}
+
+#[test]
+fn completes_subcommands_and_options() {
+    let sb = Sandbox::new();
+    assert_eq!(sb.complete(&["a"]), vec!["add", "add-untracked"]);
+    assert!(
+        sb.complete(&["init", "--"])
+            .contains(&"--force".to_string())
+    );
+}
+
+#[test]
+fn completes_template_names() {
+    let sb = Sandbox::new();
+    assert_eq!(sb.complete(&["add", "Pyth"]), vec!["Python"]);
+    assert_eq!(sb.complete(&["add", "pyth"]), vec!["Python"]);
+    assert_eq!(sb.complete(&["show", "mac"]), vec!["Global/macOS"]);
+    assert_eq!(sb.complete(&["init", "Python", "pyth"]), vec!["Python"]);
+    let global = sb.complete(&["add", "Global/"]);
+    assert!(global.len() > 10);
+    assert!(global.iter().all(|n| n.starts_with("Global/")));
+}
+
+#[test]
+fn completes_templates_from_template_dirs() {
+    let sb = Sandbox::new();
+    sb.write("config/templates/MyStack.gitignore", "mine\n");
+    sb.write("config/templates/work/Service.gitignore", "work\n");
+    assert_eq!(sb.complete(&["add", "mys"]), vec!["MyStack"]);
+    assert_eq!(sb.complete(&["add", "serv"]), vec!["work/Service"]);
+    sb.config("builtin = false\n");
+    let names: Vec<String> = sb
+        .complete(&["add", ""])
+        .into_iter()
+        .filter(|n| !n.starts_with('-'))
+        .collect();
+    assert_eq!(names, vec!["MyStack", "work/Service"]);
+}
+
+#[test]
+fn completes_remove_from_gitignore_blocks() {
+    let sb = Sandbox::new();
+    assert!(sb.complete(&["remove", "py"]).is_empty());
+    assert_eq!(sb.run(&["add", "python", "macos"]).code, 0);
+    assert_eq!(sb.complete(&["remove", "py"]), vec!["Python"]);
+    assert_eq!(sb.complete(&["remove", "mac"]), vec!["Global/macOS"]);
+    assert!(sb.complete(&["remove", "node"]).is_empty());
+}
+
+#[test]
+fn completion_survives_invalid_config() {
+    let sb = Sandbox::new();
+    sb.config("bogus = 1\n");
+    assert!(sb.complete(&["add", "py"]).is_empty());
+}
+
+#[test]
+fn prints_completion_scripts() {
+    let sb = Sandbox::new();
+    assert!(sb.completion_script("bash").contains("complete -o"));
+    assert!(sb.completion_script("zsh").contains("#compdef gig"));
+    assert!(
+        sb.completion_script("fish")
+            .contains("complete --keep-order")
+    );
+}
+
+#[test]
+fn help_documents_completion() {
+    let sb = Sandbox::new();
+    let out = sb.run(&["--help"]);
+    assert!(out.stdout.contains("source <(COMPLETE=zsh gig)"));
 }

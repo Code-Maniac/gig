@@ -53,6 +53,28 @@ default = ["Global/Linux", "Global/Vim"]
 Templates in subdirectories are named with their path, e.g. ```work/Project.gitignore``` is
 ```work/Project```. Run ```gig config``` to see the settings in use.
 
+## Shell completion
+gig completes its commands, options and template names. Template names come from gig itself
+each time you press Tab, so templates added to your template directories or config are offered
+straight away. ```gig remove``` offers only the templates already in the ```.gitignore```.
+
+Add one line to your shell's startup file:
+
+| Shell | File | Line |
+|---|---|---|
+| bash | ```~/.bashrc``` | ```source <(COMPLETE=bash gig)``` |
+| zsh | ```~/.zshrc``` | ```source <(COMPLETE=zsh gig)``` |
+| fish | ```~/.config/fish/config.fish``` | ```COMPLETE=fish gig \| source``` |
+
+In zsh the line must come after ```compinit```. If a plugin manager such as antigen runs
+```compinit``` later, put this in a file named ```_gig``` in a directory on your ```fpath```
+instead:
+```zsh
+#compdef gig
+source <(COMPLETE=zsh gig)
+_clap_dynamic_completer_gig "$@"
+```
+
 ## Updating the built-in templates
 The built-in templates come from the ```templates/github``` submodule and are compiled into gig.
 To update them:

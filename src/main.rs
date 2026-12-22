@@ -1,8 +1,10 @@
+mod complete;
 mod config;
 mod gitignore;
 mod templates;
 
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand};
+use clap_complete::{ArgValueCompleter, CompleteEnv};
 use config::Config;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -36,7 +38,16 @@ configuration:
     # templates used by gig init when none are given (default: none)
     default = [\"Global/Linux\", \"Global/Vim\"]
 
-  Run gig config to see the settings in use.";
+  Run gig config to see the settings in use.
+
+shell completion:
+  Completes commands, options and template names, including templates from
+  your template directories. For gig remove it offers only the templates
+  already in the .gitignore. Add one line to your shell's startup file:
+
+    bash  ~/.bashrc                    source <(COMPLETE=bash gig)
+    zsh   ~/.zshrc                     source <(COMPLETE=zsh gig)
+    fish  ~/.config/fish/config.fish   COMPLETE=fish gig | source";
 
 #[derive(Parser)]
 #[command(name = "gig", version, about = "Manage .gitignore files from templates", after_help = AFTER_HELP)]
@@ -60,22 +71,26 @@ enum Cmd {
         verbose: bool,
     },
     /// Print a template
-    Show { name: String },
+    Show {
+        #[arg(add = ArgValueCompleter::new(complete::template_names))]
+        name: String,
+    },
     /// Create a .gitignore from templates, or from the default templates in the config
     Init {
         /// Replace an existing .gitignore
         #[arg(short, long)]
         force: bool,
+        #[arg(add = ArgValueCompleter::new(complete::template_names))]
         names: Vec<String>,
     },
     /// Add templates to the .gitignore
     Add {
-        #[arg(required = true)]
+        #[arg(required = true, add = ArgValueCompleter::new(complete::template_names))]
         names: Vec<String>,
     },
     /// Remove templates from the .gitignore
     Remove {
-        #[arg(required = true)]
+        #[arg(required = true, add = ArgValueCompleter::new(complete::block_names))]
         names: Vec<String>,
     },
     /// Update the templates in the .gitignore to their current versions
@@ -87,6 +102,7 @@ enum Cmd {
 }
 
 fn main() -> ExitCode {
+    CompleteEnv::with_factory(Cli::command).complete();
     let cli = Cli::parse();
     match run(cli) {
         Ok(()) => ExitCode::SUCCESS,
